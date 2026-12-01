@@ -23,14 +23,13 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const map = L.map('map', {
-    zoomControl: false, attributionControl: true, minZoom: 12, maxZoom: 19,
+    zoomControl: false, attributionControl: true, minZoom: 12, maxZoom: 20,
     maxBounds: L.latLngBounds([12.885, 100.955], [12.995, 101.085]), maxBoundsViscosity: 0.8,
   });
-  // GISTDA sphere satellite imagery via our Cloudflare proxy (the API key never reaches the browser)
-  const TILE_AREA = L.latLngBounds([12.88, 100.95], [13.00, 101.09]);
-  L.tileLayer('https://tml-tiles.guitara1111a.workers.dev/tiles/thailand_images/{z}/{x}/{y}.jpeg', {
-    minZoom: 12, maxZoom: 19, maxNativeZoom: 17, bounds: TILE_AREA,
-    attribution: 'ภาพถ่ายดาวเทียม © GISTDA sphere',
+  // Esri World Imagery (latest release, sharp up to zoom 19)
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    minZoom: 12, maxZoom: 20, maxNativeZoom: 19,
+    attribution: 'Imagery © Esri, Vantor, Earthstar Geographics',
   }).addTo(map);
   map.fitBounds(AREA, { padding: [10, 10] });
   // optional deep link: ?at=lat,lng,zoom
