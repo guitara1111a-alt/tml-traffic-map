@@ -3,21 +3,22 @@
 
   // ---- Layer definitions (order = order in the sheet) ----
   const LAYERS = [
-    { id: 'gates',     label: 'ประตู / จุดสำคัญ',     color: '#b98cff', on: true  },
-    { id: 'taxi',      label: 'แท็กซี่ / แกร็บ',       color: '#2fb4ff', on: true  },
-    { id: 'shuttle',   label: 'รถชัตเทิลบัส',          color: '#ffd21f', on: true  },
-    { id: 'private',   label: 'รถส่วนตัว / ที่จอด E4', color: '#ff4fc8', on: true  },
-    { id: 'exit',      label: 'เส้นทางออก',            color: '#ff8a1f', on: false },
-    { id: 'walk',      label: 'ทางเดินเท้า',            color: '#3ee07a', on: false },
-    { id: 'staff',     label: 'ทีมงาน / ศิลปิน / VIP',  color: '#f2f2f2', on: false },
-    { id: 'emergency', label: 'ฉุกเฉิน / หน่วยแพทย์',  color: '#ff3b3b', on: false },
+    { id: 'gates',     label: 'ประตู / จุดสำคัญ',        color: '#ffffff', on: true  },
+    { id: 'taxi',      label: 'แท็กซี่ / แกร็บ',          color: '#2fb4ff', on: true  },
+    { id: 'shuttle',   label: 'รถบัส / รถทัวร์ / ชัตเทิล', color: '#ffd21f', on: true  },
+    { id: 'private',   label: 'รถส่วนตัว (ลานจอด E4)',    color: '#ff4fc8', on: true  },
+    { id: 'staff',     label: 'ทีมงาน / ศิลปิน / VIP',     color: '#b98cff', on: false },
+    { id: 'walk',      label: 'ทางเดินเท้า',               color: '#3ee07a', on: false },
+    { id: 'uturn',     label: 'จุดกลับรถ / ห้ามเข้า',      color: '#e8e8f0', on: true  },
+    { id: 'emergency', label: 'ฉุกเฉิน / หน่วยแพทย์',     color: '#ff8a1f', on: false },
   ];
+  const EXIT = '#ff3b3b';
   const BY_ID = Object.fromEntries(LAYERS.map(l => [l.id, l]));
-  const ICONS = { star: '★', gate: '⛩', ticket: '🎫', car: '🚗', bus: '🚌', emergency: '🚨', medical: '✚' };
+  const ICONS = { star: '★', gate: '⛩', ticket: '🎫', car: '🚗', bus: '🚌', emergency: '🚨', medical: '✚', in: '➜', out: '⮌', uturn: '↶', noentry: '⛔', fuel: '⛽' };
 
   // Event area (initial view + "outside the area" check)
   const AREA = L.latLngBounds([12.930, 100.995], [12.968, 101.050]);
-  const STORE = 'tml-layers-v1';
+  const STORE = 'tml-layers-v2';
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -30,6 +31,9 @@
     attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
   }).addTo(map);
   map.fitBounds(AREA, { padding: [10, 10] });
+  // optional deep link: ?at=lat,lng,zoom
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) { const [a, b, z] = at.split(',').map(Number); if (!isNaN(a) && !isNaN(b)) map.setView([a, b], z || 17); }
 
   // ---- Restore layer choices ----
   try {
@@ -55,16 +59,23 @@
       L.geoJSON(f, { style: { color: c, weight: 1.5, fillColor: c, fillOpacity: 0.28, opacity: 0.9 } })
         .bindPopup(() => popupEl(p)).addTo(g);
     } else if (p.kind === 'route') {
-      L.geoJSON(f, { style: { color: '#000', weight: 8, opacity: 0.35, lineCap: 'round', lineJoin: 'round' }, interactive: false }).addTo(g);
-      L.geoJSON(f, { style: { color: c, weight: 4.5, opacity: 0.95, lineCap: 'round', lineJoin: 'round',
-        dashArray: p.layer === 'exit' || p.layer === 'emergency' ? '10 8' : null } })
+      // Two lanes per road: keep-left traffic, so each direction is shifted to the left of its travel direction.
+      const lls = f.geometry.coordinates.map(([x, y]) => [y, x]);
+      const out = p.dir === 'out', walk = p.layer === 'walk';
+      const col = out ? EXIT : c;
+      const off = walk ? 0 : -3.5;
+      L.polyline(lls, { color: '#000', weight: 7, opacity: 0.35, offset: off, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(g);
+      L.polyline(lls, { color: col, weight: 4, opacity: 0.95, offset: off, lineCap: 'round', lineJoin: 'round' })
         .bindPopup(() => popupEl(p)).addTo(g);
+      L.polyline(lls, { color: walk ? '#0b3' : '#fff', weight: 2.2, opacity: 0.9, offset: off, dashArray: '3 13',
+        className: walk ? 'flow slow' : 'flow', interactive: false, lineCap: 'round' }).addTo(g);
     } else if (p.kind === 'point') {
       const [lng, lat] = f.geometry.coordinates;
-      const fg = (c === '#f2f2f2' || c === '#ffd21f') ? '#111' : '#fff';
+      const bg = p.icon === 'out' ? EXIT : p.icon === 'noentry' ? '#fff' : c;
+      const fg = ['#ffffff', '#ffd21f', '#e8e8f0', '#fff'].includes(bg) ? '#111' : '#fff';
       const icon = L.divIcon({
         className: '', iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14],
-        html: `<div class="pin" style="background:${c};color:${fg}">${esc(ICONS[p.icon] || '•')}</div>`,
+        html: `<div class="pin" style="background:${bg};color:${fg}">${esc(ICONS[p.icon] || '•')}</div>`,
       });
       L.marker([lat, lng], { icon, riseOnHover: true }).bindPopup(() => popupEl(p)).addTo(g);
     }
