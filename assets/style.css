@@ -61,3 +61,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
 @media (prefers-reduced-motion:reduce){.flow{animation:none}}
 .legend{display:flex;gap:14px;justify-content:center;font-size:12.5px;color:var(--muted);margin:2px 0 10px}
 .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+/* slide text labels (scale with the map) */
+.slabel-wrap{width:0;height:0}
+.slabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;line-height:1;
+  font-family:"IBM Plex Sans Thai",Aptos,system-ui,sans-serif;pointer-events:none}
