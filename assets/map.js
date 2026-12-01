@@ -24,11 +24,13 @@
 
   const map = L.map('map', {
     zoomControl: false, attributionControl: true, minZoom: 12, maxZoom: 19,
-    maxBounds: AREA.pad(1.2), maxBoundsViscosity: 0.8,
+    maxBounds: L.latLngBounds([12.885, 100.955], [12.995, 101.085]), maxBoundsViscosity: 0.8,
   });
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19, maxNativeZoom: 18,
-    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+  // GISTDA sphere satellite imagery via our Cloudflare proxy (the API key never reaches the browser)
+  const TILE_AREA = L.latLngBounds([12.88, 100.95], [13.00, 101.09]);
+  L.tileLayer('https://tml-tiles.guitara1111a.workers.dev/tiles/thailand_images/{z}/{x}/{y}.jpeg', {
+    minZoom: 12, maxZoom: 19, maxNativeZoom: 17, bounds: TILE_AREA,
+    attribution: 'ภาพถ่ายดาวเทียม © GISTDA sphere',
   }).addTo(map);
   map.fitBounds(AREA, { padding: [10, 10] });
   // optional deep link: ?at=lat,lng,zoom
