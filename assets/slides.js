@@ -2,7 +2,7 @@
   'use strict';
   // One combined map built from every Security Plan page, split into two layers.
   const FILES = ['site', 'roads', 'w', 'term', 'e35', 'e4'];
-  const DATA_VER = '20261202b';
+  const DATA_VER = '20261202c';
   const LAYERS = [
     { id: 'zone', title: 'โซนสถานที่', on: true },
     { id: 'route', title: 'เส้นทางรถ', on: true },
