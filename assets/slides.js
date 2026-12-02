@@ -1,8 +1,10 @@
 (() => {
   'use strict';
   // Security Plan pages 35-38 redrawn on the satellite map: one layer per page.
-  const DATA_VER = '20261202d';
+  const DATA_VER = '20261202f';
   const LAYERS = [
+    { id: 'stages', title: 'เวที 7 จุด (หน้า 4)', on: true },
+    { id: 'zones', title: 'โซนภายในงาน (หน้า 4)', on: true },
     { id: 'w', title: 'W1-W2 แท็กซี่ (หน้า 35)', on: true },
     { id: 'term', title: 'E1-E2 Bus Terminal (หน้า 36)', on: true },
     { id: 'e4', title: 'E4 ลานจอดรถ (หน้า 37)', on: true },
@@ -75,6 +77,20 @@
       } else if (p.k === 'img') {
         L.imageOverlay('slides/' + p.src, [[p.sw[1], p.sw[0]], [p.ne[1], p.ne[0]]],
           { interactive: false, pane: g === 'route' ? 'routePane' : 'zonePane' }).addTo(grp);
+      } else if (p.k === 'pin') {
+        // yellow numbered stage pin (fixed screen size), as on the Security Plan site map
+        const html = `<div class="spin"><b></b><span></span></div>`;
+        const m = L.marker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
+          icon: L.divIcon({ className: 'spin-wrap', html, iconSize: [0, 0] }),
+          keyboard: false, pane: 'labelPane', zIndexOffset: 500,
+        });
+        m.on('add', () => {
+          const el = m.getElement();
+          el.querySelector('b').textContent = p.n;
+          el.querySelector('span').textContent = p.name;
+        });
+        m.bindPopup(() => popupEl({ name: `${p.n} ${p.name}` }));
+        m.addTo(grp);
       } else if (p.k === 'text') {
         const el = document.createElement('div');
         el.className = 'slabel' + (p.halo ? ' halo' : '');
