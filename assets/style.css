@@ -66,3 +66,4 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
 .slabel-wrap{width:0;height:0}
 .slabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;line-height:1;
   font-family:"IBM Plex Sans Thai",Aptos,system-ui,sans-serif;pointer-events:none}
+.slabel.halo{text-shadow:0 0 .12em #000,0 0 .25em #000,0 0 .35em rgba(0,0,0,.8)}
