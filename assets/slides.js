@@ -2,6 +2,7 @@
   'use strict';
   // One combined map built from every Security Plan page, split into two layers.
   const FILES = ['site', 'roads', 'w', 'term', 'e35', 'e4'];
+  const DATA_VER = '20261202b';
   const LAYERS = [
     { id: 'zone', title: 'โซนสถานที่', on: true },
     { id: 'route', title: 'เส้นทางรถ', on: true },
@@ -108,7 +109,7 @@
   }
   map.on('zoomend', rescale);
 
-  Promise.all(FILES.map(id => fetch(`slides/${id}.geojson`, { cache: 'no-cache' }).then(r => r.json()).then(draw)))
+  Promise.all(FILES.map(id => fetch(`slides/${id}.geojson?v=${DATA_VER}`, { cache: 'no-cache' }).then(r => r.json()).then(draw)))
     .then(() => { LAYERS.forEach(l => l.on && groups[l.id].addTo(map)); rescale(); });
 
   // ---- layer sheet ----
