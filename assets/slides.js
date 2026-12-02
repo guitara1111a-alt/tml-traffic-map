@@ -1,13 +1,15 @@
 (() => {
   'use strict';
-  // One combined map built from every Security Plan page, split into two layers.
-  const FILES = ['site', 'roads', 'w', 'term', 'e35', 'e4'];
-  const DATA_VER = '20261202c';
+  // Security Plan pages 35-38 redrawn on the satellite map: one layer per page.
+  const DATA_VER = '20261202d';
   const LAYERS = [
-    { id: 'zone', title: 'โซนสถานที่', on: true },
-    { id: 'route', title: 'เส้นทางรถ', on: true },
+    { id: 'w', title: 'W1-W2 แท็กซี่ (หน้า 35)', on: true },
+    { id: 'term', title: 'E1-E2 Bus Terminal (หน้า 36)', on: true },
+    { id: 'e4', title: 'E4 ลานจอดรถ (หน้า 37)', on: true },
+    { id: 'e35', title: 'E3 / E5 (หน้า 38)', on: true },
   ];
-  const STORE = 'tml-map-v3';
+  const FILES = LAYERS.map(l => l.id);
+  const STORE = 'tml-map-v4';
   try {
     const sv = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (sv) LAYERS.forEach(x => { if (x.id in sv) x.on = !!sv[x.id]; });
@@ -36,7 +38,7 @@
     return 256 * 2 ** map.getZoom() / (40075016.686 * Math.cos(lat));
   };
 
-  const groups = { zone: L.layerGroup(), route: L.layerGroup() };
+  const groups = Object.fromEntries(LAYERS.map(l => [l.id, L.layerGroup()]));
   const texts = [], strokes = [], boxes = [];
 
   function popupEl(p) {
@@ -46,13 +48,13 @@
     return el;
   }
 
-  function draw(fc) {
+  function draw(fc, id) {
     const hs = fc.features.filter(f => f.properties.k === 'text').map(f => f.properties.h).sort((a, b) => a - b);
     const medH = hs.length ? hs[Math.floor(hs.length / 2)] : 10;
     const order = { img: 0, zone: 1, road: 2, line: 3, shape: 4, text: 5 };
     fc.features.sort((a, b) => order[a.properties.k] - order[b.properties.k]);
     for (const f of fc.features) {
-      const p = f.properties, g = p.g === 'route' ? 'route' : 'zone', grp = groups[g];
+      const p = f.properties, g = p.g === 'route' ? 'route' : 'zone', grp = groups[id];
       if (p.k === 'line') {
         L.geoJSON(f, { renderer: renderers[g], interactive: false,
           style: { color: '#000', weight: p.px + 3, opacity: 0.35, lineCap: 'round', lineJoin: 'round' } }).addTo(grp);
@@ -109,7 +111,7 @@
   }
   map.on('zoomend', rescale);
 
-  Promise.all(FILES.map(id => fetch(`slides/${id}.geojson?v=${DATA_VER}`, { cache: 'no-cache' }).then(r => r.json()).then(draw)))
+  Promise.all(FILES.map(id => fetch(`slides/${id}.geojson?v=${DATA_VER}`, { cache: 'no-cache' }).then(r => r.json()).then(fc => draw(fc, id))))
     .then(() => { LAYERS.forEach(l => l.on && groups[l.id].addTo(map)); rescale(); });
 
   // ---- layer sheet ----
