@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   // Security Plan pages 35-38 redrawn on the satellite map: one layer per page.
-  const DATA_VER = '20261202f';
+  const DATA_VER = '20261203a';
+  const TEXT_MAX_PX = 15, ZONE_TEXT_MAX_PX = 19, TEXT_MIN_PX = 5;   // labels stop growing / hide on screen
   const LAYERS = [
     { id: 'stages', title: 'เวที 7 จุด (หน้า 4)', on: true },
     { id: 'zones', title: 'โซนภายในงาน (หน้า 4)', on: true },
@@ -42,6 +43,11 @@
 
   const groups = Object.fromEntries(LAYERS.map(l => [l.id, L.layerGroup()]));
   const texts = [], strokes = [], boxes = [];
+  const dataBounds = L.latLngBounds([]);   // everything drawn: the first view fits this
+  const extend = g => {
+    const walk = c => (typeof c[0] === 'number' ? dataBounds.extend([c[1], c[0]]) : c.forEach(walk));
+    walk(g.coordinates);
+  };
 
   function popupEl(p) {
     const el = document.createElement('div');
@@ -65,6 +71,7 @@
         continue;
       }
       if (p.k === 'zone' || p.k === 'road' || p.k === 'shape') {
+        extend(f.geometry);
         const lyr = L.geoJSON(f, {
           renderer: renderers[g], interactive: p.k === 'zone',
           style: { stroke: !!p.stroke, color: p.stroke || '#000', weight: 1, opacity: 1,
@@ -97,9 +104,9 @@
         el.textContent = p.t;
         el.style.color = p.c || '#000';
         el.style.fontWeight = p.b ? '700' : '400';
-        if (p.bg) { el.style.background = p.bg; el.style.padding = '.15em .4em'; el.style.borderRadius = '.3em'; }
+        if (p.bg) { el.classList.add('boxed'); el.style.background = p.bg; }
         if (p.rot) el.style.transform = `translate(-50%,-50%) rotate(${p.rot}deg)`;
-        const t = { el, h: p.h };
+        const t = { el, h: p.h, max: id === 'zones' ? ZONE_TEXT_MAX_PX : TEXT_MAX_PX };
         const m = L.marker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
           icon: L.divIcon({ className: 'slabel-wrap', html: '', iconSize: [0, 0] }),
           interactive: false, keyboard: false, pane: 'labelPane',
@@ -113,11 +120,13 @@
 
   function sizeText(t, k) {
     const px = t.h * k;
-    t.el.style.fontSize = px + 'px';
-    t.el.style.display = px < 4.5 ? 'none' : '';
+    t.el.style.fontSize = Math.min(px, t.max) + 'px';
+    t.el.style.display = px < TEXT_MIN_PX ? 'none' : '';
   }
   function rescale() {
-    const k = pxPerM();
+    const k = pxPerM(), z = map.getZoom(), c = map.getContainer();
+    c.classList.toggle('z-lo', z < 16);    // stage pins: number only
+    c.classList.toggle('z-xlo', z < 15);   // stage pins: small dots
     for (const t of texts) sizeText(t, k);
     for (const s of strokes) s.lyr.setStyle({ weight: Math.max(0.6, s.sw * k) });
     for (const b of boxes) {
@@ -128,7 +137,17 @@
   map.on('zoomend', rescale);
 
   Promise.all(FILES.map(id => fetch(`slides/${id}.geojson?v=${DATA_VER}`, { cache: 'no-cache' }).then(r => r.json()).then(fc => draw(fc, id))))
-    .then(() => { LAYERS.forEach(l => l.on && groups[l.id].addTo(map)); rescale(); });
+    .then(() => {
+      // open on the event area itself, and do not let people zoom far out of it
+      if (dataBounds.isValid()) {
+        const fitZ = map.getBoundsZoom(dataBounds, false, L.point(16, 16));
+        map.setMinZoom(Math.max(12, fitZ - 1));
+        map.setMaxBounds(dataBounds.pad(0.6));
+        if (!at) map.fitBounds(dataBounds, { padding: [16, 16] });
+      }
+      LAYERS.forEach(l => l.on && groups[l.id].addTo(map));
+      rescale();
+    });
 
   // ---- layer sheet ----
   const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim');

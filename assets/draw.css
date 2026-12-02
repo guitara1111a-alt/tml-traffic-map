@@ -1,0 +1,32 @@
+.dr-panel{position:fixed;left:10px;top:10px;z-index:1000;width:min(330px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;
+  background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:10px 12px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px}
+.dr-head{display:flex;align-items:center;justify-content:space-between}
+.dr-head h1{font-size:15.5px;font-weight:600;margin:0}
+.dr-fold{all:unset;cursor:pointer;font-size:18px;color:var(--muted);padding:2px 8px}
+.dr-panel.folded .dr-body{display:none}
+.dr-panel.folded .dr-fold{transform:rotate(-90deg)}
+.dr-tools,.dr-actions,.dr-drawbar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.dr-panel button{all:unset;box-sizing:border-box;text-align:center;padding:9px 6px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line);color:var(--text);font-size:13.5px;background:rgba(255,255,255,.04)}
+.dr-panel button.on{background:#ffe11a;color:#111;border-color:#ffe11a;font-weight:600}
+.dr-panel button.primary{background:#4da3ff;border-color:#4da3ff;color:#fff;font-weight:600}
+.dr-colors{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dr-colors label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;
+  padding:3px 7px 3px 4px;border-radius:999px;border:1px solid transparent}
+.dr-colors input{display:none}
+.dr-colors i{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35) inset}
+.dr-colors input:checked + i{outline:2px solid #fff;outline-offset:1px}
+.dr-colors label:has(input:checked){border-color:var(--line);color:var(--text)}
+.dr-hint{color:var(--muted);font-size:12.5px;margin:8px 0 4px}
+.dr-row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.dr-note{color:var(--muted);font-size:12px;margin:8px 0 0}
+/* checkpoint marker */
+.cp{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto}
+.cp b{width:22px;height:22px;border-radius:50%;background:#ff2d55;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6);
+  display:grid;place-items:center;color:#fff;font:700 11px/1 system-ui,sans-serif}
+.cp span{order:-1;margin-bottom:2px;padding:2px 6px;border-radius:4px;background:rgba(255,45,85,.95);color:#fff;
+  font:600 11px/1.15 "IBM Plex Sans Thai",system-ui,sans-serif;white-space:nowrap}
+.cp span:empty{display:none}
+.dr-pop button{all:unset;cursor:pointer;margin:6px 6px 0 0;padding:4px 10px;border-radius:6px;background:rgba(255,255,255,.12);font-size:13px}
+.dr-drawbar[hidden]{display:none}

@@ -64,7 +64,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
 
 /* slide text labels (scale with the map) */
 .slabel-wrap{width:0;height:0}
-.slabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;line-height:1;
+.slabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:pre;text-align:center;line-height:1.15;
   font-family:"IBM Plex Sans Thai",Aptos,system-ui,sans-serif;pointer-events:none}
 .slabel.halo{text-shadow:0 0 .12em #000,0 0 .25em #000,0 0 .35em rgba(0,0,0,.8)}
 /* stage pins (Security Plan p4) */
@@ -76,3 +76,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
 .spin{padding-bottom:8px}
 .spin span{order:-1;margin-bottom:3px;padding:2px 6px;border-radius:4px;background:rgba(255,225,26,.95);color:#111;
   font:700 11px/1.1 system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* labels that had a box on the slide: the box is now the label background (stays readable when capped) */
+.slabel.boxed{padding:.25em .5em;border-radius:.35em;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+/* stage pins shrink when zoomed out so they do not pile up */
+.z-lo .spin span{display:none}
+.z-xlo .spin b{width:16px;height:16px;font-size:10px;border-width:1.5px}
+.z-xlo .spin b::after{display:none}
+.z-xlo .spin{padding-bottom:0;transform:translate(-50%,-50%)}
+/* calmer satellite so the drawn layers stand out */
+.leaflet-tile-pane{filter:saturate(.55) brightness(.82) contrast(.95)}
