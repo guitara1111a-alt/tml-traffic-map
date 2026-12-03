@@ -30,3 +30,8 @@
 .cp span:empty{display:none}
 .dr-pop button{all:unset;cursor:pointer;margin:6px 6px 0 0;padding:4px 10px;border-radius:6px;background:rgba(255,255,255,.12);font-size:13px}
 .dr-drawbar[hidden]{display:none}
+.dr-panel button.wide{grid-column:1 / -1}
+.dr-zname{grid-column:1 / -1;margin:0;font-size:13px;font-weight:600;color:#ffe11a}
+.dr-panel button.active{background:rgba(255,225,26,.18);border-color:#ffe11a}
+.leaflet-zedit-pane.locked{pointer-events:none}
+.leaflet-zedit-pane.locked *{pointer-events:none!important}

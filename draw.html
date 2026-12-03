@@ -10,26 +10,33 @@
 <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css"
       integrity="sha384-nfYqa/3Xh7kCl9/bO8fCcmqGuhuVWAle+CQgdE/LdgaQiO6fSkKh8C0fLdCVrrQJ" crossorigin="anonymous">
 <link rel="stylesheet" href="assets/style.css?v=7">
-<link rel="stylesheet" href="assets/draw.css?v=2">
+<link rel="stylesheet" href="assets/draw.css?v=3">
 </head>
 <body>
 <div id="map" aria-label="แผนที่สำหรับวาดไกด์"></div>
 
 <aside id="panel" class="dr-panel">
   <div class="dr-head">
-    <h1>วาดไกด์ถนน / Checkpoint</h1>
+    <h1>วาดไกด์ / แก้โซน</h1>
     <button type="button" id="btnFold" class="dr-fold" aria-label="ย่อ/ขยายแผง">▾</button>
   </div>
   <div class="dr-body">
     <div class="dr-tools">
       <button type="button" id="btnLine" class="tool">✏️ ลากเส้นถนน</button>
       <button type="button" id="btnPoint" class="tool">🚩 ปักจุด Checkpoint</button>
-      <button type="button" id="btnEdit" class="tool">✋ แก้ไข / ย้าย</button>
-      <button type="button" id="btnDelete" class="tool">🗑️ ลบ</button>
+      <button type="button" id="btnEdit" class="tool">✋ แก้เส้น / ย้ายจุด</button>
+      <button type="button" id="btnDelete" class="tool">🗑️ ลบเส้น / จุด</button>
+      <button type="button" id="btnZone" class="tool wide">🔷 แก้ขอบโซน</button>
     </div>
     <div id="drawBar" class="dr-drawbar" hidden>
       <button type="button" id="btnFinish" class="primary">✔ จบเส้น</button>
       <button type="button" id="btnCancel">ยกเลิก</button>
+    </div>
+    <div id="zoneBar" class="dr-drawbar" hidden>
+      <p class="dr-zname" id="zName">แตะโซนที่จะแก้</p>
+      <button type="button" id="btnZDrag">↔ ย้ายทั้งโซน</button>
+      <button type="button" id="btnZReset">↺ ย้อนโซนนี้</button>
+      <button type="button" id="btnZDone" class="primary wide">✔ เสร็จโซนนี้</button>
     </div>
     <div class="dr-colors" role="radiogroup" aria-label="สีเส้น" id="colors"></div>
     <p class="dr-hint" id="hint">เลือกสีเส้น แล้วกด “ลากเส้นถนน” · แตะบนแผนที่ทีละจุดตามแนวถนน · แตะจุดสุดท้ายซ้ำ หรือกด “จบเส้น” เพื่อจบ</p>
@@ -40,7 +47,7 @@
       <input type="file" id="fileIn" accept=".geojson,.json,application/geo+json,application/json" hidden>
     </div>
     <p class="dr-note" id="count"></p>
-    <p class="dr-note">งานที่วางจะเก็บไว้ในเบราว์เซอร์นี้อัตโนมัติ · กด “บันทึกไฟล์” ได้ไฟล์ guide.geojson ส่งให้ Claude</p>
+    <p class="dr-note">งานที่วางจะเก็บไว้ในเบราว์เซอร์นี้อัตโนมัติ · กด “บันทึกไฟล์” ได้ไฟล์เดียวที่มีทั้งเส้นถนน จุด Checkpoint และโซนที่แก้ ส่งให้ Claude</p>
   </div>
 </aside>
 
@@ -49,6 +56,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.js"
         integrity="sha384-7CTDkMmRSjHvjl8ftuwzLq/ogrEnsuNoi3825eH06KuMNWWwcfaNIHol5+I3EAzO" crossorigin="anonymous"></script>
-<script src="assets/draw.js?v=2"></script>
+<script src="assets/draw.js?v=3"></script>
 </body>
 </html>

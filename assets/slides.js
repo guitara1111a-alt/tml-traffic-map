@@ -1,9 +1,10 @@
 (() => {
   'use strict';
   // Security Plan pages 35-38 redrawn on the satellite map: one layer per page.
-  const DATA_VER = '20261203a';
+  const DATA_VER = '20261203d';
   const TEXT_MAX_PX = 15, ZONE_TEXT_MAX_PX = 19, TEXT_MIN_PX = 5;   // labels stop growing / hide on screen
   const LAYERS = [
+    { id: 'roads', title: 'ถนนและผู้ใช้ (ไกด์)', on: true },
     { id: 'stages', title: 'เวที 7 จุด (หน้า 4)', on: true },
     { id: 'zones', title: 'โซนภายในงาน (หน้า 4)', on: true },
     { id: 'w', title: 'W1-W2 แท็กซี่ (หน้า 35)', on: true },
@@ -43,9 +44,10 @@
 
   const groups = Object.fromEntries(LAYERS.map(l => [l.id, L.layerGroup()]));
   const texts = [], strokes = [], boxes = [];
-  const dataBounds = L.latLngBounds([]);   // everything drawn: the first view fits this
-  const extend = g => {
-    const walk = c => (typeof c[0] === 'number' ? dataBounds.extend([c[1], c[0]]) : c.forEach(walk));
+  const dataBounds = L.latLngBounds([]);   // everything drawn: the farthest the map can zoom out to
+  const venueBounds = L.latLngBounds([]);  // the event zones: the first view fits this
+  const extend = (g, id) => {
+    const walk = c => (typeof c[0] === 'number' ? (dataBounds.extend([c[1], c[0]]), id === 'zones' && venueBounds.extend([c[1], c[0]])) : c.forEach(walk));
     walk(g.coordinates);
   };
 
@@ -56,13 +58,49 @@
     return el;
   }
 
+  function buildLegend(items) {
+    const box = document.createElement('div'); box.className = 'legend2';
+    const t = document.createElement('b'); t.textContent = 'สีเส้นถนน = ผู้ใช้'; box.appendChild(t);
+    for (const [c, label] of items) {
+      const row = document.createElement('div'), sw = document.createElement('i'), tx = document.createElement('span');
+      sw.style.background = c; tx.textContent = label; row.append(sw, tx); box.appendChild(row);
+    }
+    document.getElementById('layerList').after(box);
+  }
+
+  const DASH = 14;
   function draw(fc, id) {
+    if (fc.legend) buildLegend(fc.legend);
     const hs = fc.features.filter(f => f.properties.k === 'text').map(f => f.properties.h).sort((a, b) => a - b);
     const medH = hs.length ? hs[Math.floor(hs.length / 2)] : 10;
     const order = { img: 0, zone: 1, road: 2, line: 3, shape: 4, text: 5 };
     fc.features.sort((a, b) => order[a.properties.k] - order[b.properties.k]);
     for (const f of fc.features) {
       const p = f.properties, g = p.g === 'route' ? 'route' : 'zone', grp = groups[id];
+      if (p.k === 'guide') {
+        // a road traced by hand, coloured by who uses it; several users = alternating dashes of their colours
+        extend(f.geometry, id);
+        const n = p.colors.length, common = { renderer: renderers.route, lineJoin: 'round' };
+        L.geoJSON(f, { ...common, interactive: false, style: { color: '#000', weight: 9, opacity: 0.38, lineCap: 'round' } }).addTo(grp);
+        p.colors.forEach((c, i) => {
+          const st = { color: c, weight: 5, opacity: 1, lineCap: 'butt' };
+          if (n > 1) { st.dashArray = `${DASH} ${DASH * (n - 1)}`; st.dashOffset = String(i * DASH); }
+          const l = L.geoJSON(f, { ...common, interactive: i === n - 1, style: st });
+          if (i === n - 1) l.bindPopup(() => popupEl({ name: p.name, detail: p.who }));
+          l.addTo(grp);
+        });
+        continue;
+      }
+      if (p.k === 'cp') {
+        const m = L.marker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
+          icon: L.divIcon({ className: 'cpin-wrap', html: '<div class="cpin"><b></b><span></span></div>', iconSize: [0, 0] }),
+          keyboard: false, pane: 'labelPane', zIndexOffset: 700,
+        });
+        m.on('add', () => { const el = m.getElement(); el.querySelector('span').textContent = p.name || ''; });
+        if (p.name) m.bindPopup(() => popupEl({ name: p.name }));
+        m.addTo(grp);
+        continue;
+      }
       if (p.k === 'line') {
         L.geoJSON(f, { renderer: renderers[g], interactive: false,
           style: { color: '#000', weight: p.px + 3, opacity: 0.35, lineCap: 'round', lineJoin: 'round' } }).addTo(grp);
@@ -71,7 +109,7 @@
         continue;
       }
       if (p.k === 'zone' || p.k === 'road' || p.k === 'shape') {
-        extend(f.geometry);
+        extend(f.geometry, id);
         const lyr = L.geoJSON(f, {
           renderer: renderers[g], interactive: p.k === 'zone',
           style: { stroke: !!p.stroke, color: p.stroke || '#000', weight: 1, opacity: 1,
@@ -125,8 +163,8 @@
   }
   function rescale() {
     const k = pxPerM(), z = map.getZoom(), c = map.getContainer();
-    c.classList.toggle('z-lo', z < 16);    // stage pins: number only
-    c.classList.toggle('z-xlo', z < 15);   // stage pins: small dots
+    c.classList.toggle('z-lo', z < 17);    // stage pins: number only
+    c.classList.toggle('z-xlo', z < 16);   // stage pins: small dots
     for (const t of texts) sizeText(t, k);
     for (const s of strokes) s.lyr.setStyle({ weight: Math.max(0.6, s.sw * k) });
     for (const b of boxes) {
@@ -141,9 +179,9 @@
       // open on the event area itself, and do not let people zoom far out of it
       if (dataBounds.isValid()) {
         const fitZ = map.getBoundsZoom(dataBounds, false, L.point(16, 16));
-        map.setMinZoom(Math.max(12, fitZ - 1));
+        map.setMinZoom(Math.max(12, fitZ));
         map.setMaxBounds(dataBounds.pad(0.6));
-        if (!at) map.fitBounds(dataBounds, { padding: [16, 16] });
+        if (!at) map.fitBounds(venueBounds.isValid() ? venueBounds : dataBounds, { padding: [12, 12] });
       }
       LAYERS.forEach(l => l.on && groups[l.id].addTo(map));
       rescale();

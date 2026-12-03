@@ -1,16 +1,16 @@
 (() => {
   'use strict';
-  // Guide drawing tool: the user traces roads (lines) and marks checkpoints (points) on the satellite map.
-  // Work is kept in this browser (localStorage); "บันทึกไฟล์" downloads a guide .geojson file.
-  const VER = '20261203a';
-  const STORE = 'tml-guide-v1';
-  const REF = ['zones', 'w', 'term', 'e4', 'e35'];
+  // Guide tool: trace roads (lines), mark checkpoints (points) and correct zone outlines on the satellite map.
+  // Work is kept in this browser (localStorage); "บันทึกไฟล์" downloads one .geojson with everything.
+  const VER = '20261203b';
+  const STORE = 'tml-guide-v1', ZSTORE = 'tml-zoneedit-v1';
+  const FILES = ['zones', 'w', 'term', 'e4', 'e35'];
   const COLORS = [
     ['#ffffff', 'ขาว'], ['#ffe11a', 'เหลือง'], ['#29b6f6', 'ฟ้า'], ['#2ecc71', 'เขียว'],
     ['#f0443a', 'แดง'], ['#c084fc', 'ม่วง'], ['#ff9f1c', 'ส้ม'], ['#ff5c8a', 'ชมพู'],
   ];
 
-  L.PM.setOptIn(true);   // only the guide's own lines/points can be edited or deleted
+  L.PM.setOptIn(true);   // only the guide's own items and the zone being edited are editable
   const map = L.map('map', { zoomControl: true, minZoom: 12, maxZoom: 21, pmIgnore: false });
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics',
@@ -22,22 +22,91 @@
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let toastT;
   const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); };
+  const r7 = v => Math.round(v * 1e7) / 1e7;
 
-  // ---- reference: what is already on the public map (read-only) ----
+  // ---- reference drawing (read-only) + zones (editable one at a time) ----
   map.createPane('refPane').style.zIndex = 380;
+  const zpane = map.createPane('zedit'); zpane.style.zIndex = 390; zpane.classList.add('locked');
   const refR = L.canvas({ pane: 'refPane' });
   const ref = L.layerGroup().addTo(map);
-  REF.forEach(id => fetch(`slides/${id}.geojson?v=${VER}`).then(r => r.json()).then(fc => {
+  const zoneGroup = L.featureGroup().addTo(map);
+  const zones = [];   // {key, file, idx, name, fill, fo, orig, layer}
+  let zEdits = {};
+  try { zEdits = JSON.parse(localStorage.getItem(ZSTORE) || '{}') || {}; } catch (_) { zEdits = {}; }
+
+  const ready = Promise.all(FILES.map(id => fetch(`slides/${id}.geojson?v=${VER}`, { cache: 'no-cache' }).then(r => r.json()).then(fc => {
     L.geoJSON(fc, {
-      filter: f => ['zone', 'road', 'shape'].includes(f.properties.k),
+      filter: f => ['road', 'shape'].includes(f.properties.k),
       renderer: refR, interactive: false,
       style: f => ({ stroke: !!f.properties.stroke, color: f.properties.stroke || '#fff', weight: 1, opacity: 0.6,
                      fill: !!f.properties.fill, fillColor: f.properties.fill, fillOpacity: Math.min(f.properties.fo ?? 1, 0.6) * 0.7 }),
     }).addTo(ref);
-  }));
+    let idx = 0;
+    for (const f of fc.features) {
+      if (f.properties.k !== 'zone' || f.geometry.type !== 'Polygon') continue;
+      const p = f.properties, key = `${id}:${idx}`;
+      const orig = f.geometry.coordinates[0].slice(0, -1).map(c => [c[1], c[0]]);
+      const ring = zEdits[key] ? zEdits[key].ring.map(c => [c[1], c[0]]) : orig;
+      const z = { key, file: id, idx, name: p.name || key, fill: p.fill, fo: Math.min(p.fo ?? 0.5, 0.6), orig };
+      z.layer = L.polygon(ring, { pane: 'zedit', pmIgnore: false, color: p.fill, weight: 1, opacity: 0.8,
+                                  fillColor: p.fill, fillOpacity: z.fo });
+      z.layer.bindTooltip(z.name, { sticky: true });
+      z.layer.on('click', e => { L.DomEvent.stopPropagation(e); if (mode === 'zone') selectZone(z); });
+      z.layer.on('pm:edit pm:dragend pm:vertexremoved', () => storeZone(z));
+      z.layer.addTo(zoneGroup);
+      L.PM.reInitLayer(z.layer);
+      zones.push(z);
+      idx++;
+    }
+  })));
   $('showRef').addEventListener('change', e => (e.target.checked ? ref.addTo(map) : map.removeLayer(ref)));
 
-  // ---- colour picker ----
+  function storeZone(z) {
+    zEdits[z.key] = { file: z.file, idx: z.idx, name: z.name, ring: z.layer.getLatLngs()[0].map(p => [r7(p.lng), r7(p.lat)]) };
+    try { localStorage.setItem(ZSTORE, JSON.stringify(zEdits)); } catch (_) { toast('เก็บในเบราว์เซอร์ไม่ได้ กรุณากดบันทึกไฟล์'); }
+    count();
+  }
+
+  // ---- zone editing ----
+  let selZone = null, zDrag = false;
+  function selectZone(z) {
+    if (selZone === z) return;
+    unselectZone();
+    selZone = z;
+    z.layer.setStyle({ weight: 3, color: '#ffe11a', dashArray: '6 4', opacity: 1 });
+    z.layer.bringToFront();
+    z.layer.pm.enable({ allowSelfIntersection: false });
+    $('zName').textContent = 'กำลังแก้: ' + z.name;
+  }
+  function unselectZone() {
+    if (!selZone) return;
+    const z = selZone;
+    if (z.layer.pm.enabled()) z.layer.pm.disable();
+    if (zDrag) { z.layer.pm.disableLayerDrag(); zDrag = false; $('btnZDrag').classList.remove('active'); }
+    z.layer.setStyle({ weight: 1, color: z.fill, dashArray: null, opacity: 0.8 });
+    selZone = null;
+    $('zName').textContent = 'แตะโซนที่จะแก้';
+  }
+  $('btnZDrag').addEventListener('click', () => {
+    if (!selZone) return toast('แตะเลือกโซนก่อน');
+    zDrag = !zDrag;
+    if (zDrag) { selZone.layer.pm.disable(); selZone.layer.pm.enableLayerDrag(); }
+    else { selZone.layer.pm.disableLayerDrag(); selZone.layer.pm.enable({ allowSelfIntersection: false }); }
+    $('btnZDrag').classList.toggle('active', zDrag);
+  });
+  $('btnZReset').addEventListener('click', () => {
+    if (!selZone) return toast('แตะเลือกโซนก่อน');
+    if (!confirm('ย้อนโซนนี้กลับเป็นแบบเดิม?')) return;
+    const z = selZone;
+    unselectZone();
+    z.layer.setLatLngs(z.orig);
+    delete zEdits[z.key];
+    try { localStorage.setItem(ZSTORE, JSON.stringify(zEdits)); } catch (_) { /* ignore */ }
+    count(); selectZone(z);
+  });
+  $('btnZDone').addEventListener('click', () => { if (selZone) storeZone(selZone); unselectZone(); });
+
+  // ---- colour picker (roads) ----
   let color = COLORS[0][0];
   COLORS.forEach(([c, name], i) => {
     const lab = h('label'), inp = h('input'), dot = h('i');
@@ -76,7 +145,6 @@
     it.layer.closePopup();
     save();
   }
-
   function add(type, latlngs, name, col) {
     const it = { type, name: name || '', color: col || color };
     it.layer = type === 'road'
@@ -98,36 +166,46 @@
 
   // ---- save / load ----
   function toGeoJSON() {
-    const r7 = v => Math.round(v * 1e7) / 1e7;
-    return {
-      type: 'FeatureCollection',
-      features: items.map(it => ({
-        type: 'Feature',
-        properties: { type: it.type, name: it.name, color: it.color },
-        geometry: it.type === 'road'
-          ? { type: 'LineString', coordinates: it.layer.getLatLngs().map(p => [r7(p.lng), r7(p.lat)]) }
-          : { type: 'Point', coordinates: [r7(it.layer.getLatLng().lng), r7(it.layer.getLatLng().lat)] },
-      })),
-    };
+    const feats = items.map(it => ({
+      type: 'Feature',
+      properties: { type: it.type, name: it.name, color: it.color },
+      geometry: it.type === 'road'
+        ? { type: 'LineString', coordinates: it.layer.getLatLngs().map(p => [r7(p.lng), r7(p.lat)]) }
+        : { type: 'Point', coordinates: [r7(it.layer.getLatLng().lng), r7(it.layer.getLatLng().lat)] },
+    }));
+    for (const e of Object.values(zEdits)) {
+      feats.push({ type: 'Feature', properties: { type: 'zone', file: e.file, idx: e.idx, name: e.name },
+                   geometry: { type: 'Polygon', coordinates: [[...e.ring, e.ring[0]]] } });
+    }
+    return { type: 'FeatureCollection', features: feats };
   }
   function fromGeoJSON(fc) {
     items.splice(0).forEach(it => group.removeLayer(it.layer));
+    const newZ = {};
     for (const f of fc.features || []) {
       const p = f.properties || {}, g = f.geometry || {};
-      if (g.type === 'LineString') add('road', g.coordinates.map(c => [c[1], c[0]]), p.name, p.color);
+      if (p.type === 'zone' && g.type === 'Polygon') newZ[`${p.file}:${p.idx}`] = { file: p.file, idx: p.idx, name: p.name, ring: g.coordinates[0].slice(0, -1) };
+      else if (g.type === 'LineString') add('road', g.coordinates.map(c => [c[1], c[0]]), p.name, p.color);
       else if (g.type === 'Point') add('checkpoint', [g.coordinates[1], g.coordinates[0]], p.name);
+    }
+    if (Object.keys(newZ).length) {
+      zEdits = newZ;
+      for (const z of zones) z.layer.setLatLngs(zEdits[z.key] ? zEdits[z.key].ring.map(c => [c[1], c[0]]) : z.orig);
+      try { localStorage.setItem(ZSTORE, JSON.stringify(zEdits)); } catch (_) { /* ignore */ }
     }
     refreshIcons(); count();
   }
   function count() {
     const r = items.filter(x => x.type === 'road').length, c = items.length - r;
-    $('count').textContent = `ตอนนี้มี: ถนน ${r} เส้น · Checkpoint ${c} จุด`;
+    $('count').textContent = `ตอนนี้มี: ถนน ${r} เส้น · Checkpoint ${c} จุด · โซนที่แก้ ${Object.keys(zEdits).length} โซน`;
   }
   function save() {
     count();
-    try { localStorage.setItem(STORE, JSON.stringify(toGeoJSON())); } catch (_) { toast('เก็บในเบราว์เซอร์ไม่ได้ กรุณากดบันทึกไฟล์'); }
+    const guide = toGeoJSON(); guide.features = guide.features.filter(f => f.properties.type !== 'zone');
+    try { localStorage.setItem(STORE, JSON.stringify(guide)); } catch (_) { toast('เก็บในเบราว์เซอร์ไม่ได้ กรุณากดบันทึกไฟล์'); }
   }
   $('btnSave').addEventListener('click', () => {
+    if (selZone) storeZone(selZone);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(toGeoJSON())], { type: 'application/geo+json' }));
     const d = new Date(), pad = n => String(n).padStart(2, '0');
@@ -141,21 +219,22 @@
     const f = e.target.files[0]; if (!f) return;
     f.text().then(t => {
       const fc = JSON.parse(t);
-      if (items.length && !confirm('แทนที่งานที่มีอยู่ด้วยไฟล์นี้?')) return;
-      fromGeoJSON(fc); save(); toast('เปิดไฟล์แล้ว');
+      if ((items.length || Object.keys(zEdits).length) && !confirm('แทนที่งานที่มีอยู่ด้วยไฟล์นี้?')) return;
+      ready.then(() => { fromGeoJSON(fc); save(); toast('เปิดไฟล์แล้ว'); });
     }).catch(() => toast('อ่านไฟล์ไม่ได้'));
     e.target.value = '';
   });
 
   // ---- tools ----
-  const tools = { btnLine: 'line', btnPoint: 'point', btnEdit: 'edit', btnDelete: 'delete' };
+  const tools = { btnLine: 'line', btnPoint: 'point', btnEdit: 'edit', btnDelete: 'delete', btnZone: 'zone' };
   let mode = null;
   const HINT = {
-    null: 'เลือกสีเส้น แล้วกด “ลากเส้นถนน” · แตะบนแผนที่ทีละจุดตามแนวถนน · กด “จบเส้น” เพื่อจบ',
+    null: 'เลือกสีเส้น แล้วกด “ลากเส้นถนน” · หรือกด “แก้ขอบโซน” เพื่อปรับขอบโซน',
     line: 'แตะบนแผนที่ทีละจุดตามแนวถนน · กด “จบเส้น” เมื่อเสร็จ (อย่างน้อย 2 จุด)',
     point: 'แตะตรงตำแหน่ง Checkpoint บนแผนที่ (ปักได้หลายจุดต่อกัน · กดปุ่มนี้อีกครั้งเพื่อเลิก)',
     edit: 'ลากจุดขาวบนเส้นเพื่อปรับแนว · ลากหมุด Checkpoint เพื่อย้าย · กดปุ่มนี้อีกครั้งเพื่อเลิก',
     delete: 'แตะเส้นหรือหมุดที่ต้องการลบ · กดปุ่มนี้อีกครั้งเพื่อเลิก',
+    zone: 'แตะโซนที่จะแก้ · ลากจุดขาวที่ขอบเพื่อปรับ · แตะจุดเล็กกลางเส้นเพื่อเพิ่มจุด · คลิกขวา/กดค้างที่จุดเพื่อลบจุด',
   };
   const plusIcon = () => { const el = h('div', 'cp'); el.appendChild(h('b', null, '+')); return L.divIcon({ className: '', html: el, iconSize: [0, 0] }); };
   function setMode(m) {
@@ -163,16 +242,21 @@
     if (map.pm.globalEditModeEnabled()) map.pm.disableGlobalEditMode();
     if (map.pm.globalRemovalModeEnabled()) map.pm.disableGlobalRemovalMode();
     items.filter(x => x.type === 'checkpoint').forEach(it => it.layer.dragging && it.layer.dragging.disable());
+    if (mode === 'zone') { if (selZone) storeZone(selZone); unselectZone(); }
     mode = m;
+    zpane.classList.toggle('locked', m !== 'zone');
     if (m === 'line') map.pm.enableDraw('Line', { templineStyle: { color, weight: 4 }, hintlineStyle: { color, dashArray: [5, 5] }, pathOptions: { color, weight: 5 } });
     if (m === 'point') map.pm.enableDraw('Marker', { continueDrawing: true, markerStyle: { icon: plusIcon() } });
     if (m === 'edit') {
-      map.pm.enableGlobalEditMode();
+      // edit only roads/checkpoints: zones stay locked
+      group.eachLayer(l => l.pm && l.pm.enable && !(l instanceof L.Marker) && l.pm.enable());
       items.filter(x => x.type === 'checkpoint').forEach(it => it.layer.dragging && it.layer.dragging.enable());
     }
-    if (m === 'delete') map.pm.enableGlobalRemovalMode();
+    if (m === 'delete') group.eachLayer(l => l.once('click', () => { if (mode === 'delete') { const it = items.find(x => x.layer === l); if (it) remove(it); } }));
+    if (m !== 'edit') group.eachLayer(l => l.pm && l.pm.enabled && l.pm.enabled() && l.pm.disable());
     Object.entries(tools).forEach(([id, t]) => $(id).classList.toggle('on', t === m));
     $('drawBar').hidden = m !== 'line';
+    $('zoneBar').hidden = m !== 'zone';
     $('hint').textContent = HINT[m];
   }
   Object.entries(tools).forEach(([id, t]) => $(id).addEventListener('click', () => setMode(mode === t ? null : t)));
@@ -183,6 +267,7 @@
   });
   $('btnCancel').addEventListener('click', () => setMode(null));
   $('btnFold').addEventListener('click', () => $('panel').classList.toggle('folded'));
+  map.on('click', () => { if (mode === 'zone' && selZone && !zDrag) { storeZone(selZone); unselectZone(); } });
 
   map.on('pm:create', e => {
     map.removeLayer(e.layer);   // re-create as our own item
@@ -200,14 +285,10 @@
       if (v) { it.name = v.trim(); refreshIcons(); save(); }
     }
   });
-  map.on('pm:remove', e => {
-    const it = items.find(x => x.layer === e.layer);
-    if (it) { items.splice(items.indexOf(it), 1); refreshIcons(); save(); }
-  });
-  map.on('pm:globaleditmodetoggled', save);
 
   // ---- start ----
   try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s) { fromGeoJSON(s); toast('โหลดงานที่วาดค้างไว้'); } } catch (_) { /* ignore */ }
+  ready.then(count);
   count();
   setMode(null);
 })();
